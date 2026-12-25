@@ -1,0 +1,214 @@
+
+# Online Boutique - Docker Compose configuration
+# Application source: Google Online Boutique (Apache 2.0)
+
+name: online-boutique
+
+services:
+
+  emailservice:
+    image: online-boutique/emailservice:v1
+    build:
+      context: ./src/emailservice
+      dockerfile: ../../devops/docker/emailservice/Dockerfile
+    environment:
+      PORT: "8080"
+      ENABLE_PROFILER: "0"
+      ENABLE_TRACING: "0"
+    restart: unless-stopped
+    networks:
+      - boutique
+
+  productcatalogservice:
+    image: online-boutique/productcatalogservice:v1
+    build:
+      context: ./src/productcatalogservice
+      dockerfile: ../../devops/docker/productcatalogservice/Dockerfile
+    environment:
+      PORT: "3550"
+      DISABLE_PROFILER: "1"
+      ENABLE_TRACING: "0"
+    restart: unless-stopped
+    networks:
+      - boutique
+
+  recommendationservice:
+    image: online-boutique/recommendationservice:v1
+    build:
+      context: ./src/recommendationservice
+      dockerfile: ../../devops/docker/recommendationservice/Dockerfile
+    environment:
+      PORT: "8080"
+      PRODUCT_CATALOG_SERVICE_ADDR: productcatalogservice:3550
+      DISABLE_PROFILER: "1"
+      ENABLE_TRACING: "0"
+    depends_on:
+      - productcatalogservice
+    restart: unless-stopped
+    networks:
+      - boutique
+
+  paymentservice:
+    image: online-boutique/paymentservice:v1
+    build:
+      context: ./src/paymentservice
+      dockerfile: ../../devops/docker/paymentservice/Dockerfile
+    environment:
+      PORT: "50051"
+      DISABLE_PROFILER: "1"
+      ENABLE_TRACING: "0"
+    restart: unless-stopped
+    networks:
+      - boutique
+
+  currencyservice:
+    image: online-boutique/currencyservice:v1
+    build:
+      context: ./src/currencyservice
+      dockerfile: ../../devops/docker/currencyservice/Dockerfile
+    environment:
+      PORT: "7000"
+      DISABLE_PROFILER: "1"
+      ENABLE_TRACING: "0"
+    restart: unless-stopped
+    networks:
+      - boutique
+
+  shippingservice:
+    image: online-boutique/shippingservice:v1
+    build:
+      context: ./src/shippingservice
+      dockerfile: ../../devops/docker/shippingservice/Dockerfile
+    environment:
+      APP_PORT: "50051"
+      DISABLE_PROFILER: "1"
+      DISABLE_TRACING: "1"
+      DISABLE_STATS: "1"
+    restart: unless-stopped
+    networks:
+      - boutique
+
+  redis-cart:
+    image: redis:7.4-alpine
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - boutique
+
+  cartservice:
+    image: online-boutique/cartservice:v1
+    build:
+      context: ./src/cartservice/src
+      dockerfile: ../../../devops/docker/cartservice/Dockerfile
+    environment:
+      REDIS_ADDR: redis-cart:6379
+      ASPNETCORE_HTTP_PORTS: "7070"
+    depends_on:
+      redis-cart:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - boutique
+
+  checkoutservice:
+    image: online-boutique/checkoutservice:v1
+    build:
+      context: ./src/checkoutservice
+      dockerfile: ../../devops/docker/checkoutservice/Dockerfile
+    environment:
+      PORT: "5050"
+      ENABLE_TRACING: "0"
+      ENABLE_PROFILER: "0"
+      SHIPPING_SERVICE_ADDR: shippingservice:50051
+      PRODUCT_CATALOG_SERVICE_ADDR: productcatalogservice:3550
+      CART_SERVICE_ADDR: cartservice:7070
+      CURRENCY_SERVICE_ADDR: currencyservice:7000
+      EMAIL_SERVICE_ADDR: emailservice:8080
+      PAYMENT_SERVICE_ADDR: paymentservice:50051
+    depends_on:
+      - shippingservice
+      - productcatalogservice
+      - cartservice
+      - currencyservice
+      - emailservice
+      - paymentservice
+    restart: unless-stopped
+    networks:
+      - boutique
+
+  adservice:
+    image: online-boutique/adservice:v1
+    build:
+      context: ./src/adservice
+      dockerfile: ../../devops/docker/adservice/Dockerfile
+    environment:
+      PORT: "9555"
+      DISABLE_STATS: "1"
+      DISABLE_TRACING: "1"
+    restart: unless-stopped
+    networks:
+      - boutique
+
+  frontend:
+    image: online-boutique/frontend:v1
+    build:
+      context: ./src/frontend
+      dockerfile: ../../devops/docker/frontend/Dockerfile
+    ports:
+      - "127.0.0.1:8081:8080"
+    environment:
+      PORT: "8080"
+      ENABLE_TRACING: "0"
+      ENABLE_PROFILER: "0"
+      ENABLE_ASSISTANT: "false"
+      ENV_PLATFORM: local
+      PRODUCT_CATALOG_SERVICE_ADDR: productcatalogservice:3550
+      CURRENCY_SERVICE_ADDR: currencyservice:7000
+      CART_SERVICE_ADDR: cartservice:7070
+      RECOMMENDATION_SERVICE_ADDR: recommendationservice:8080
+      CHECKOUT_SERVICE_ADDR: checkoutservice:5050
+      SHIPPING_SERVICE_ADDR: shippingservice:50051
+      AD_SERVICE_ADDR: adservice:9555
+      SHOPPING_ASSISTANT_SERVICE_ADDR: shoppingassistantservice:80
+    depends_on:
+      - productcatalogservice
+      - currencyservice
+      - cartservice
+      - recommendationservice
+      - checkoutservice
+      - shippingservice
+      - adservice
+    restart: unless-stopped
+    networks:
+      - boutique
+
+  loadgenerator:
+    image: online-boutique/loadgenerator:v1
+    build:
+      context: ./src/loadgenerator
+      dockerfile: ../../devops/docker/loadgenerator/Dockerfile
+    environment:
+      FRONTEND_ADDR: frontend:8080
+      USERS: "10"
+      RATE: "1"
+      RUN_TIME: "2m"
+    depends_on:
+      - frontend
+    profiles:
+      - testing
+    restart: "no"
+    networks:
+      - boutique
+
+networks:
+  boutique:
+    driver: bridge
+
+volumes:
+  redis-data:
