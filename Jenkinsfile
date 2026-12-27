@@ -9,8 +9,20 @@ pipeline {
         skipDefaultCheckout()
     }
 
+    parameters {
+        booleanParam(
+            name: 'PUBLISH_TO_ECR',
+            defaultValue: false,
+            description: 'Publish tested Docker images to Amazon ECR'
+        )
+    }
+
     environment {
         COMPOSE_PROJECT_NAME = "boutique-ci-${BUILD_NUMBER}"
+        AWS_REGION = 'eu-west-1'
+        AWS_ACCOUNT_ID = '842761392124'
+        ECR_REGISTRY = "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+        AWS_PAGER = ''
     }
 
     stages {
@@ -19,14 +31,27 @@ pipeline {
             steps {
                 checkout scm
                 sh 'git log -1 --oneline'
+
+                script {
+                    env.GIT_SHORT_SHA = sh(
+                        script: 'git rev-parse --short HEAD',
+                        returnStdout: true
+                    ).trim()
+
+                    env.IMAGE_TAG = "${env.GIT_SHORT_SHA}-${env.BUILD_NUMBER}"
+                }
+
+                echo "Image version: ${env.IMAGE_TAG}"
             }
         }
 
         stage('Validate Configuration') {
             steps {
                 sh '''
+                    set -e
                     docker version
                     docker compose version
+                    aws --version
 
                     sed 's/127.0.0.1:8081:8080/127.0.0.1::8080/g' \
                         compose.yaml > compose.ci.yaml
@@ -118,6 +143,122 @@ PYTHON
                         -e RUN_TIME=2m \
                         loadgenerator
                 '''
+            }
+        }
+
+        stage('Publish Images to ECR') {
+            when {
+                expression {
+                    return params.PUBLISH_TO_ECR
+                }
+            }
+
+            steps {
+                withCredentials([
+                    string(
+                        credentialsId: 'aws-ecr-access-key',
+                        variable: 'AWS_ACCESS_KEY_ID'
+                    ),
+                    string(
+                        credentialsId: 'aws-ecr-secret-key',
+                        variable: 'AWS_SECRET_ACCESS_KEY'
+                    ),
+                    string(
+                        credentialsId: 'aws-ecr-session-token',
+                        variable: 'AWS_SESSION_TOKEN'
+                    )
+                ]) {
+                    sh '''
+                        set +x
+                        set -eu
+
+                        export DOCKER_CONFIG="$(mktemp -d)"
+
+                        cleanup_registry() {
+                            docker logout "$ECR_REGISTRY" >/dev/null 2>&1 || true
+                            rm -rf "$DOCKER_CONFIG"
+                        }
+
+                        trap cleanup_registry EXIT
+
+                        echo "Verifying AWS identity..."
+
+                        CALLER_ARN=$(aws sts get-caller-identity \
+                            --query Arn --output text)
+
+                        case "$CALLER_ARN" in
+                            arn:aws:sts::${AWS_ACCOUNT_ID}:assumed-role/OnlineBoutiqueJenkinsECRRole/*)
+                                echo "Restricted ECR publishing role verified"
+                                ;;
+                            *)
+                                echo "Unexpected AWS identity"
+                                exit 1
+                                ;;
+                        esac
+
+                        echo "Authenticating with Amazon ECR..."
+
+                        ECR_PASSWORD=$(aws ecr get-login-password \
+                            --region "$AWS_REGION")
+
+                        printf '%s' "$ECR_PASSWORD" | docker login \
+                            --username AWS \
+                            --password-stdin "$ECR_REGISTRY"
+
+                        unset ECR_PASSWORD
+
+                        SERVICES="
+                            emailservice
+                            recommendationservice
+                            productcatalogservice
+                            paymentservice
+                            currencyservice
+                            shippingservice
+                            checkoutservice
+                            cartservice
+                            adservice
+                            frontend
+                            loadgenerator
+                        "
+
+                        : > published-images.txt
+
+                        for SERVICE in $SERVICES; do
+
+                            LOCAL_IMAGE="online-boutique/$SERVICE:v1"
+                            REMOTE_IMAGE="$ECR_REGISTRY/online-boutique/$SERVICE:$IMAGE_TAG"
+
+                            echo "Publishing $SERVICE..."
+
+                            docker tag "$LOCAL_IMAGE" "$REMOTE_IMAGE"
+                            docker push "$REMOTE_IMAGE"
+
+                            DIGEST=$(aws ecr describe-images \
+                                --repository-name "online-boutique/$SERVICE" \
+                                --image-ids "imageTag=$IMAGE_TAG" \
+                                --region "$AWS_REGION" \
+                                --query 'imageDetails[0].imageDigest' \
+                                --output text)
+
+                            case "$DIGEST" in
+                                sha256:*)
+                                    echo "$REMOTE_IMAGE $DIGEST" >> published-images.txt
+                                    echo "$SERVICE verified: $DIGEST"
+                                    ;;
+                                *)
+                                    echo "Image verification failed for $SERVICE"
+                                    exit 1
+                                    ;;
+                            esac
+
+                        done
+
+                        echo "All 11 images published and verified."
+                    '''
+                }
+
+                archiveArtifacts artifacts: 'published-images.txt',
+                                 allowEmptyArchive: false
             }
         }
     }

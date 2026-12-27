@@ -1,3 +1,4 @@
+
 # Custom Jenkins CI/CD environment
 FROM jenkins/jenkins:lts-jdk21
 
@@ -6,7 +7,7 @@ USER root
 # Install required system packages
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-    ca-certificates curl gnupg
+    ca-certificates curl gnupg unzip
 
 # Configure Docker repository
 RUN install -m 0755 -d /etc/apt/keyrings && \
@@ -24,6 +25,16 @@ RUN apt-get update && \
     docker-buildx-plugin \
     docker-compose-plugin && \
     rm -rf /var/lib/apt/lists/*
+
+# Install AWS CLI v2
+RUN set -eux; \
+    ARCH="$(uname -m)"; \
+    curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-${ARCH}.zip" \
+    -o /tmp/awscliv2.zip; \
+    unzip -q /tmp/awscliv2.zip -d /tmp; \
+    /tmp/aws/install; \
+    rm -rf /tmp/aws /tmp/awscliv2.zip; \
+    aws --version
 
 USER jenkins
 
