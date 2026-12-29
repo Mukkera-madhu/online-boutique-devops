@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -261,7 +260,7 @@ PYTHON
                                  allowEmptyArchive: false
             }
         }
-                stage('Deploy to Amazon EKS') {
+        stage('Deploy to Amazon EKS') {
             when {
                 expression {
                     return params.PUBLISH_TO_ECR
@@ -315,22 +314,61 @@ PYTHON
                             frontend
                         "
 
+
+                        PREVIOUS_IMAGES="$(mktemp)"
+                        trap 'rm -f "$KUBECONFIG" "$PREVIOUS_IMAGES"' EXIT
+
+                        echo "Saving previous image versions..."
+
+                        for SERVICE in $SERVICES; do
+                            OLD_IMAGE=$(kubectl get deployment "$SERVICE" \
+                                -n online-boutique \
+                                -o jsonpath='{.spec.template.spec.containers[0].image}')
+
+                            test -n "$OLD_IMAGE"
+                            printf '%s %s\\n' "$SERVICE" "$OLD_IMAGE" >> "$PREVIOUS_IMAGES"
+                        done
+
+                        rollback() {
+                            echo "Deployment failed. Restoring previous images..."
+
+                            ROLLBACK_FAILED=0
+
+                            while read -r SERVICE OLD_IMAGE; do
+                                kubectl set image deployment/"$SERVICE" \
+                                    "$SERVICE=$OLD_IMAGE" \
+                                    -n online-boutique || ROLLBACK_FAILED=1
+                            done < "$PREVIOUS_IMAGES"
+
+                            for SERVICE in $SERVICES; do
+                                kubectl rollout status deployment/"$SERVICE" \
+                                    -n online-boutique \
+                                    --timeout=120s || ROLLBACK_FAILED=1
+                            done
+
+                            if [ "$ROLLBACK_FAILED" -eq 0 ]; then
+                                echo "Automatic rollback completed successfully."
+                            else
+                                echo "Rollback incomplete. Manual intervention required."
+                            fi
+
+                            exit 1
+                        }
+
                         echo "Deploying version: $IMAGE_TAG"
 
                         for SERVICE in $SERVICES; do
-                            kubectl set image \
-                                deployment/"$SERVICE" \
+                            kubectl set image deployment/"$SERVICE" \
                                 "$SERVICE=$ECR_REGISTRY/online-boutique/$SERVICE:$IMAGE_TAG" \
-                                -n online-boutique
+                                -n online-boutique || rollback
                         done
 
                         echo "Verifying rolling updates..."
 
                         for SERVICE in $SERVICES; do
-                            kubectl rollout status \
-                                deployment/"$SERVICE" \
+                            kubectl rollout status deployment/"$SERVICE" \
                                 -n online-boutique \
-                                --timeout=300s
+                                --timeout=120s || rollback
                         done
 
                         kubectl get pods -n online-boutique
