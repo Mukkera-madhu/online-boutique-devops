@@ -261,6 +261,86 @@ PYTHON
                                  allowEmptyArchive: false
             }
         }
+                stage('Deploy to Amazon EKS') {
+            when {
+                expression {
+                    return params.PUBLISH_TO_ECR
+                }
+            }
+
+            steps {
+                withCredentials([
+                    string(
+                        credentialsId: 'aws-ecr-access-key',
+                        variable: 'AWS_ACCESS_KEY_ID'
+                    ),
+                    string(
+                        credentialsId: 'aws-ecr-secret-key',
+                        variable: 'AWS_SECRET_ACCESS_KEY'
+                    ),
+                    string(
+                        credentialsId: 'aws-ecr-session-token',
+                        variable: 'AWS_SESSION_TOKEN'
+                    )
+                ]) {
+                    sh '''
+                        set +x
+                        set -eu
+
+                        export KUBECONFIG="$(mktemp)"
+                        trap 'rm -f "$KUBECONFIG"' EXIT
+
+                        aws eks update-kubeconfig \
+                            --region "$AWS_REGION" \
+                            --name online-boutique-dev-eks
+
+                        echo "Verifying deployment permissions..."
+
+                        kubectl auth can-i patch deployments \
+                            -n online-boutique
+
+                        kubectl get deployments \
+                            -n online-boutique
+
+                        SERVICES="
+                            emailservice
+                            recommendationservice
+                            productcatalogservice
+                            paymentservice
+                            currencyservice
+                            shippingservice
+                            checkoutservice
+                            cartservice
+                            adservice
+                            frontend
+                        "
+
+                        echo "Deploying version: $IMAGE_TAG"
+
+                        for SERVICE in $SERVICES; do
+                            kubectl set image \
+                                deployment/"$SERVICE" \
+                                "$SERVICE=$ECR_REGISTRY/online-boutique/$SERVICE:$IMAGE_TAG" \
+                                -n online-boutique
+                        done
+
+                        echo "Verifying rolling updates..."
+
+                        for SERVICE in $SERVICES; do
+                            kubectl rollout status \
+                                deployment/"$SERVICE" \
+                                -n online-boutique \
+                                --timeout=300s
+                        done
+
+                        kubectl get pods -n online-boutique
+                        kubectl get deployments -n online-boutique
+
+                        echo "EKS deployment completed successfully!"
+                    '''
+                }
+            }
+        }
     }
 
     post {

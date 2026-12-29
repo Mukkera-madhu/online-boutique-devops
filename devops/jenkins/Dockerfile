@@ -36,6 +36,20 @@ RUN set -eux; \
     rm -rf /tmp/aws /tmp/awscliv2.zip; \
     aws --version
 
+    # Install kubectl with checksum verification
+ARG KUBECTL_VERSION=v1.36.1
+
+RUN set -eux; \
+    ARCH="$(dpkg --print-architecture)"; \
+    curl -fsSL "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl" \
+    -o /tmp/kubectl; \
+    curl -fsSL "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${ARCH}/kubectl.sha256" \
+    -o /tmp/kubectl.sha256; \
+    echo "$(cat /tmp/kubectl.sha256)  /tmp/kubectl" | sha256sum --check; \
+    install -m 0755 /tmp/kubectl /usr/local/bin/kubectl; \
+    rm -f /tmp/kubectl /tmp/kubectl.sha256; \
+    kubectl version --client
+
 USER jenkins
 
 EXPOSE 8080
