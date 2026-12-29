@@ -1,0 +1,36 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: boutique-loadtest
+  namespace: online-boutique
+  labels:
+    app: loadgenerator
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app: loadgenerator
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: loadgenerator
+          image: 842761392124.dkr.ecr.eu-west-1.amazonaws.com/online-boutique/loadgenerator:2ba5b749-5
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: FRONTEND_ADDR
+              value: "frontend:8080"
+            - name: USERS
+              value: "10"
+            - name: RATE
+              value: "1"
+            - name: RUN_TIME
+              value: "2m"
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
