@@ -75,6 +75,84 @@ pipeline {
             }
         }
 
+        stage('Trivy Security Scan') {
+            steps {
+                sh '''
+                    set -eu
+
+                    rm -rf trivy-reports
+                    mkdir -p trivy-reports
+
+                    export TRIVY_CACHE_DIR=/var/jenkins_home/.cache/trivy
+
+                    SERVICES="
+                        emailservice
+                        recommendationservice
+                        productcatalogservice
+                        paymentservice
+                        currencyservice
+                        shippingservice
+                        checkoutservice
+                        cartservice
+                        adservice
+                        frontend
+                        loadgenerator
+                    "
+
+                    SECURITY_FAILED=0
+
+                    for SERVICE in $SERVICES; do
+
+                        IMAGE="online-boutique/$SERVICE:v1"
+
+                        echo "Scanning $IMAGE..."
+
+                        trivy image \
+                            --image-src docker \
+                            --scanners vuln \
+                            --severity HIGH,CRITICAL \
+                            --format table \
+                            --exit-code 0 \
+                            --timeout 5m \
+                            --output "trivy-reports/$SERVICE.txt" \
+                            "$IMAGE"
+
+                        cat "trivy-reports/$SERVICE.txt"
+
+                        trivy image \
+                            --image-src docker \
+                            --scanners vuln \
+                            --severity CRITICAL \
+                            --exit-code 10 \
+                            --timeout 5m \
+                            "$IMAGE" || {
+                                STATUS=$?
+                                if [ "$STATUS" -eq 10 ]; then
+                                    SECURITY_FAILED=1
+                                else
+                                    exit "$STATUS"
+                                fi
+                            }
+
+                    done
+
+                    if [ "$SECURITY_FAILED" -ne 0 ]; then
+                        echo "Security gate FAILED: CRITICAL vulnerabilities detected."
+                        exit 1
+                    fi
+
+                    echo "Security gate PASSED: No CRITICAL vulnerabilities detected."
+                '''
+            }
+
+            post {
+                always {
+                    archiveArtifacts artifacts: 'trivy-reports/*.txt',
+                                     allowEmptyArchive: true
+                }
+            }
+        }
+
         stage('Deploy Test Environment') {
             steps {
                 sh '''
@@ -426,3 +504,4 @@ PYTHON
         }
     }
 }
+

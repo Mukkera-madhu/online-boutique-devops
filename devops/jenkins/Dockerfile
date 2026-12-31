@@ -50,6 +50,12 @@ RUN set -eux; \
     rm -f /tmp/kubectl /tmp/kubectl.sha256; \
     kubectl version --client
 
+# Install Trivy vulnerability scanner
+COPY --from=aquasec/trivy:0.77.0 /usr/local/bin/trivy /usr/local/bin/trivy
+
+RUN trivy --version
+
 USER jenkins
 
 EXPOSE 8080
+
