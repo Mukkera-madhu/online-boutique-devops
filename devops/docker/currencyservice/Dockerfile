@@ -16,6 +16,11 @@ RUN npm ci --omit=dev
 # Stage 2: Production runtime
 FROM node:26.15.0-alpine AS runtime
 
+
+RUN apk upgrade --no-cache && \
+    rm -rf /usr/local/lib/node_modules/npm && \
+    rm -f /usr/local/bin/npm /usr/local/bin/npx
+
 ENV NODE_ENV=production \
     PORT=7000
 

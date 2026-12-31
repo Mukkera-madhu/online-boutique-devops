@@ -22,6 +22,8 @@ RUN chmod +x gradlew && \
 # Stage 2: Production runtime
 FROM eclipse-temurin:25.0.5.1_2-jre-alpine AS runtime
 
+RUN apk upgrade --no-cache
+
 RUN addgroup -S appgroup && \
     adduser -S appuser -G appgroup
 

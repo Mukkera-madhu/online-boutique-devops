@@ -23,7 +23,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:$PATH" \
     PORT=8080
 
-RUN apk add --no-cache libstdc++
+RUN apk upgrade --no-cache && apk add --no-cache libstdc++
 
 RUN addgroup -S appgroup && \
     adduser -S appuser -G appgroup
@@ -39,3 +39,4 @@ USER appuser
 EXPOSE 8080
 
 CMD ["python", "email_server.py"]
+

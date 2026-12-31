@@ -26,7 +26,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     RATE=1 \
     RUN_TIME=2m
 
-RUN apk add --no-cache libstdc++
+RUN apk upgrade --no-cache && apk add --no-cache libstdc++
 
 RUN addgroup -S appgroup && \
     adduser -S appuser -G appgroup
@@ -40,3 +40,4 @@ COPY --chown=appuser:appgroup locustfile.py .
 USER appuser
 
 ENTRYPOINT ["sh", "-c", "exec locust --host=\"http://${FRONTEND_ADDR}\" --headless -u \"${USERS}\" -r \"${RATE}\" --run-time \"${RUN_TIME}\""]
+

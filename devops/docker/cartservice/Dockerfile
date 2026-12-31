@@ -22,7 +22,7 @@ RUN dotnet publish cartservice.csproj \
     -o /cartservice
 
 # Stage 2: Production runtime
-FROM mcr.microsoft.com/dotnet/runtime-deps:10.0.15-noble-chiseled AS runtime
+FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled AS runtime
 
 WORKDIR /app
 
