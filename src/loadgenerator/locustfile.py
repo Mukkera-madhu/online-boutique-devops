@@ -1,4 +1,4 @@
-#!/usr/bin/python
+﻿#!/usr/bin/python
 #
 # Copyright 2018 Google LLC
 #
@@ -65,7 +65,7 @@ def checkout(l):
         'city': fake.city(),
         'state': fake.state_abbr(),
         'country': fake.country(),
-        'credit_card_number': fake.credit_card_number(card_type="visa"),
+        'credit_card_number': "4111111111111111",
         'credit_card_expiration_month': random.randint(1, 12),
         'credit_card_expiration_year': random.randint(current_year, current_year + 70),
         'credit_card_cvv': f"{random.randint(100, 999)}",
@@ -90,3 +90,4 @@ class UserBehavior(TaskSet):
 class WebsiteUser(FastHttpUser):
     tasks = [UserBehavior]
     wait_time = between(1, 10)
+
