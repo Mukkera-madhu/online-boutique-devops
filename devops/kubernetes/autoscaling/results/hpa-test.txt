@@ -1,0 +1,36 @@
+﻿Name:                                                  frontend-hpa
+Namespace:                                             online-boutique
+Labels:                                                <none>
+Annotations:                                           <none>
+CreationTimestamp:                                     Thu, 31 Dec 2026 11:45:11 +0000
+Reference:                                             Deployment/frontend
+Metrics:                                               ( current / target )
+  resource cpu on pods  (as a percentage of request):  1% (1m) / 50%
+Min replicas:                                          1
+Max replicas:                                          3
+Behavior:
+  Scale Up:
+    Stabilization Window: 0 seconds
+    Select Policy: Max
+    Policies:
+      - Type: Pods     Value: 4    Period: 15 seconds
+      - Type: Percent  Value: 100  Period: 15 seconds
+  Scale Down:
+    Stabilization Window: 60 seconds
+    Select Policy: Max
+    Policies:
+      - Type: Percent  Value: 100  Period: 15 seconds
+Deployment pods:       1 current / 1 desired
+Conditions:
+  Type            Status  Reason              Message
+  ----            ------  ------              -------
+  AbleToScale     True    ReadyForNewScale    recommended size matches current size
+  ScalingActive   True    ValidMetricFound    the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)
+  ScalingLimited  False   DesiredWithinRange  the desired count is within the acceptable range
+Events:
+  Type    Reason             Age    From                       Message
+  ----    ------             ----   ----                       -------
+  Normal  SuccessfulRescale  6m40s  horizontal-pod-autoscaler  New size: 2; reason: cpu resource utilization (percentage of request) above target
+  Normal  SuccessfulRescale  69s    horizontal-pod-autoscaler  New size: 1; reason: All metrics below target
+{"containerID":"containerd://f568779a3d552af00d1f18bd962f11055f55ebc4d042b34b2c2caf861dbbb8dc","exitCode":1,"finishedAt":"2026-12-31T11:53:18Z","reason":"Error","startedAt":"2026-12-31T11:48:17Z"}
+registry.k8s.io/metrics-server/metrics-server:v0.9.2
