@@ -14,6 +14,11 @@ pipeline {
             defaultValue: false,
             description: 'Publish tested Docker images to Amazon ECR'
         )
+        booleanParam(
+            name: 'TEST_ROLLBACK',
+            defaultValue: false,
+            description: 'Simulate a frontend deployment failure to test automatic rollback'
+        )
     }
 
     environment {
@@ -148,7 +153,7 @@ PYTHON
         stage('Publish Images to ECR') {
             when {
                 expression {
-                    return params.PUBLISH_TO_ECR
+                    return params.PUBLISH_TO_ECR && !params.TEST_ROLLBACK
                 }
             }
 
@@ -263,7 +268,7 @@ PYTHON
         stage('Deploy to Amazon EKS') {
             when {
                 expression {
-                    return params.PUBLISH_TO_ECR
+                    return params.PUBLISH_TO_ECR || params.TEST_ROLLBACK
                 }
             }
 
@@ -315,6 +320,11 @@ PYTHON
                         "
 
 
+                        if [ "${TEST_ROLLBACK:-false}" = "true" ]; then
+                            SERVICES="frontend"
+                            kubectl rollout status deployment/frontend -n online-boutique --timeout=60s
+                        fi
+
                         PREVIOUS_IMAGES="$(mktemp)"
                         trap 'rm -f "$KUBECONFIG" "$PREVIOUS_IMAGES"' EXIT
 
@@ -358,8 +368,13 @@ PYTHON
                         echo "Deploying version: $IMAGE_TAG"
 
                         for SERVICE in $SERVICES; do
+                            TARGET_IMAGE="$ECR_REGISTRY/online-boutique/$SERVICE:$IMAGE_TAG"
+                            if [ "${TEST_ROLLBACK:-false}" = "true" ]; then
+                                TARGET_IMAGE="$ECR_REGISTRY/online-boutique/frontend:rollback-test-invalid-$BUILD_NUMBER"
+                                echo "Simulating frontend deployment failure..."
+                            fi
                             kubectl set image deployment/"$SERVICE" \
-                                "$SERVICE=$ECR_REGISTRY/online-boutique/$SERVICE:$IMAGE_TAG" \
+                                "$SERVICE=$TARGET_IMAGE" \
                                 -n online-boutique || rollback
                         done
 
@@ -370,6 +385,11 @@ PYTHON
                                 -n online-boutique \
                                 --timeout=120s || rollback
                         done
+
+                        if [ "${TEST_ROLLBACK:-false}" = "true" ]; then
+                            echo "Unexpected successful rollout of test image; restoring baseline."
+                            rollback
+                        fi
 
                         kubectl get pods -n online-boutique
                         kubectl get deployments -n online-boutique
