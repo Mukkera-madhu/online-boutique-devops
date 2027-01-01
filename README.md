@@ -1,4 +1,21 @@
-﻿# End-to-End CI/CD Pipeline for Cloud-Native Applications
+﻿# Online Boutique — DevOps Engineering Project
+
+**End-to-End CI/CD Pipeline for Cloud-Native Applications**
+
+Implemented by **Madhu Kiran Mukkera**
+
+An end-to-end DevOps implementation using AWS, Terraform, Docker,
+Kubernetes, Jenkins, Trivy, Prometheus and Grafana.
+
+- [Complete DevOps Project Documentation](devops/README.md)
+- [System Architecture](devops/docs/architecture.md)
+- [Implementation Screenshots](devops/docs/screenshots/)
+
+The original Online Boutique application was developed by Google.
+This portfolio project focuses on DevOps infrastructure and automation.
+
+---
+# End-to-End CI/CD Pipeline for Cloud-Native Applications
 
 ## Project Overview
 
